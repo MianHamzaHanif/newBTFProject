@@ -3,12 +3,8 @@ import React, { useEffect, useState } from "react";
 import CustomTable from "../CommonComponents/CustomTable";
 import { ethers } from "ethers";
 import ReferralNetworkABI from "../../../blockchain/referralNetworkABI.json";
-import V2PackageManagerABI from "../../../blockchain/v2PackageManagerABI";
 import V2RegistryABI from "../../../blockchain/v2ReferralRegistryABI";
-import {
-  PackageManagerAddress,
-  V3ReferralRegistryAddress,
-} from "../../../blockchain/address";
+import { V3ReferralRegistryAddress } from "../../../blockchain/address";
 import { getReadWalletAddress } from "../../../blockchain/readProvider";
 import { V1_MAINNET } from "../../../blockchain/v1MainnetConfig";
 import "../styles/style.css";
@@ -58,18 +54,6 @@ const readInBatches = async (items, read, batchSize = 4) => {
   return output;
 };
 
-// V2 totalTeamDeposit includes an imported V1 active-level seed when one was
-// made. Keep that V1 slice out of the V2 addition so a migrated member's team
-// business is represented once in My Team.
-const getV2NewTeamDeposit = async (address, v2User, v2Registry) => {
-  const v2Total = BigInt(v2User?.totalTeamDeposit ?? v2User?.[4] ?? 0n);
-  if (!v2User || v2Total === 0n) return 0n;
-  const legacySeeded = (await Promise.all(
-    Array.from({ length: 15 }, (_, level) => v2Registry.legacyLevelRemaining(address, level)),
-  )).reduce((total, amount) => total + BigInt(amount), 0n);
-  return v2Total > legacySeeded ? v2Total - legacySeeded : 0n;
-};
-
 export const MyTeam = () => {
   const [selectedLevel, setSelectedLevel] = useState(1);
   const [rows, setRows] = useState([]);
@@ -86,7 +70,7 @@ export const MyTeam = () => {
     // { id: "packageToken", label: "Total Package (Token)", sortable: true },
     { id: "packageUsdt", label: "Total Package (USDT)", sortable: true },
     { id: "totalTeam", label: "Total Team", sortable: true },
-    { id: "totalTeamDeposit", label: "Total Team Deposit", sortable: true },
+    { id: "totalTeamDeposit", label: "Team Business (USDT)", sortable: true },
   ];
 
   const formatTimestamp = (value) => {
@@ -162,7 +146,6 @@ export const MyTeam = () => {
 
         const provider = createV2ReadProvider();
         const v2ReferralContract = new ethers.Contract(V3ReferralRegistryAddress, V2RegistryABI, provider);
-        const v2Manager = new ethers.Contract(PackageManagerAddress, V2PackageManagerABI, provider);
         const v1Provider = createV1ReadProvider();
         const v1ReferralContract = new ethers.Contract(
           V1_MAINNET.referralNetwork,
@@ -211,8 +194,20 @@ export const MyTeam = () => {
           const userData = v2User ?? v1User;
           const v1Team = BigInt(v1User?.totalTeam ?? v1User?.[3] ?? 0n);
           const v2Team = BigInt(v2User?.totalTeam ?? v2User?.[3] ?? 0n);
-          const v1Deposit = BigInt(v1User?.totalTeamDeposit ?? v1User?.[4] ?? 0n);
-          const v2NewDeposit = await getV2NewTeamDeposit(member.address, v2User, v2ReferralContract);
+          // Use the same canonical V3 leg value as My Direct.  The Registry
+          // already contains the migrated V1/V2 leg snapshot plus later V3
+          // purchases, so adding historical team totals again would duplicate
+          // business.  A V1-only member has no V3 leg, therefore its original
+          // V1 team value remains the fallback.
+          const v3TeamBusiness = v2User
+            ? await v2ReferralContract.legTeamBusiness(
+              v2User.referral ?? v2User[1],
+              member.address,
+            )
+            : 0n;
+          const teamBusiness = v2User
+            ? BigInt(v3TeamBusiness)
+            : BigInt(v1User?.totalTeamDeposit ?? v1User?.[4] ?? 0n);
           return {
             sno: index + 1,
             address: member.address,
@@ -221,9 +216,7 @@ export const MyTeam = () => {
             // V2 carries the migrated V1 members plus any later V2 members;
             // adding its count to V1 would show the legacy team twice.
             totalTeam: (v2User ? v2Team : v1Team).toString(),
-            // V1 team business appears once, followed only by V2 business
-            // which is not the legacy active-level seed.
-            totalTeamDeposit: formatEther4(v1Deposit + v2NewDeposit),
+            totalTeamDeposit: formatEther4(teamBusiness),
           };
         }));
 
