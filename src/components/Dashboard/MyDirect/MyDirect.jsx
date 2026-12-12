@@ -103,13 +103,27 @@ export const MyDirect = () => {
         }
         const combined = await readInBatches(Array.from(merged.values()), async ({ address, v1User, v2User }) => {
           const user = v2User ?? v1User;
-          const [selfBusiness, v2TeamBusiness] = await Promise.all([
-            combinedPackageTotal(address),
-            v2NewTeamBusiness(address, v2User, v2Registry),
+          // A V3 Registry user already has their V1/V2 package snapshot in
+          // `selfDeposit`.  Summing the cross-version package history here
+          // can add the old V1 package again on top of that migrated snapshot
+          // (for example 100 + migrated 200 incorrectly displayed as 300).
+          // Use the Registry's canonical live amount whenever it exists;
+          // retain the history fallback only for a V1-only direct.
+          const [historySelfBusiness, v3LegTeamBusiness] = await Promise.all([
+            v2User ? Promise.resolve(0n) : combinedPackageTotal(address),
+            // For a V3 direct, this is the same canonical sponsor-leg value
+            // used by Power/Reward.  Adding that direct's V1 team total to
+            // their V3 aggregate team total double-counts migrated business.
+            v2User
+              ? v2Registry.legTeamBusiness(walletAddress, address)
+              : Promise.resolve(0n),
           ]);
-          // V1 business appears once. Only V2 business that is not the V1
-          // seed is added, so seeded users cannot be displayed twice.
-          const teamBusiness = BigInt(v1User?.totalTeamDeposit ?? v1User?.[4] ?? 0n) + v2TeamBusiness;
+          const selfBusiness = v2User
+            ? BigInt(v2User.selfDeposit ?? v2User[5] ?? 0n)
+            : historySelfBusiness;
+          const teamBusiness = v2User
+            ? BigInt(v3LegTeamBusiness)
+            : BigInt(v1User?.totalTeamDeposit ?? v1User?.[4] ?? 0n);
           return {
             address,
             registeredAt: formatTime(user.registeredAt ?? user[2]),

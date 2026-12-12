@@ -342,18 +342,12 @@ export const loadPrioritizedPackageHistory = async (walletAddress) => {
   // such row by its immutable amount and its source registration flag. This
   // removes the V2 mirror without requiring logs/events and without hiding a
   // separately purchased V3 package.
-  // Some V1->V2 bridge rows were imported into V3 through the V1 snapshot
-  // path, so their `v2IndexRegistered` flag is intentionally false. They
-  // are nevertheless the exact V2 continuation when their immutable V1
-  // timestamp+amount is V3-registered. Include them for display-field
-  // restoration and de-duplication.
-  const migratedV2 = v2.filter((record) => (
-    record.migratedToV3
-    || (record.legacyV1Mirror && v1AlreadyInV3.some((v1Record) => (
-      v1Record.timestamp === record.timestamp
-      && v1Record.amount === record.amount
-    )))
-  ));
+  // Only explicit V2 source-index imports can occupy the V2 portion of the
+  // V3 import order.  A V1->V2 mirror is already represented by the V1
+  // prefix and must not be inserted into this list.  Including it shifts the
+  // pairing by one: V3's V2 row gets paired with the V1 mirror, leaving the
+  // genuine V2 package visible a second time (100 + 100 + 100 = 300).
+  const migratedV2 = v2.filter((record) => record.migratedToV3);
   const pairedV2Indexes = new Set();
   // Legacy imports are written into V3 in migration order: first any V1
   // source rows, then the registered V2 rows.  The old code started pairing

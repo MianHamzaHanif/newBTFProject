@@ -300,7 +300,6 @@ const LeftSidebar = ({ sidebarOpen, SetSidebarOpen }) => {
               <img src={user} alt="" />
             </span>
             <p className="username">{userId ? `User ID: ${userId}` : "User ID: --"}</p>
-            <p className="username">{formatSponsorAddress(sponsorAddress)}</p>
             <p className="email">{walletAddress ? `Wallet: ${walletAddress}` : "Wallet not connected"}</p>
           </div>
         </div>

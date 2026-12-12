@@ -25,28 +25,6 @@ const WelcomePage = () => {
               <p>Home</p>
             </Link>
           </div>
-          <div className="social-media">
-            <div className="content">
-              <span className="icon">
-                <i className="bi bi-send"></i>
-              </span>
-              <p>Telegram Group</p>
-            </div>
-
-            <div className="content">
-              <span className="icon">
-                <i className="bi bi-send"></i>
-              </span>
-              <p>Telegram Chart</p>
-            </div>
-
-            <div className="content">
-              <span className="icon">
-                <i className="bi bi-send"></i>
-              </span>
-              <p>Telegram Support</p>
-            </div>
-          </div>
           <div className="login-logo">
             <img src={image} alt="" />
             {/* <p>LOGOTYPE</p> */}
